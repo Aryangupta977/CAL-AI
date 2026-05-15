@@ -1,0 +1,8 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "lI4EfjsT6azD-UOxpdgR4"
+uri = "file://artifacts/cal-tracker/assets/images/icon.png"
+type = "image"
+title = "calorie tracker app icon"

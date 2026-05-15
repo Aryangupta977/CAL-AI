@@ -3,13 +3,21 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: CalTracker food tracking API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication operations
+  - name: users
+    description: User profile operations
+  - name: food-logs
+    description: Food log operations
+  - name: analytics
+    description: Analytics and reporting operations
 paths:
   /healthz:
     get:
@@ -24,7 +32,301 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterBody"
+      responses:
+        "201":
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Email already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginBody"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /users/me:
+    get:
+      operationId: getCurrentUser
+      tags: [users]
+      summary: Get current user profile
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: updateCurrentUser
+      tags: [users]
+      summary: Update current user profile and goals
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserBody"
+      responses:
+        "200":
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /food-logs/analyze:
+    post:
+      operationId: analyzeFood
+      tags: [food-logs]
+      summary: Analyze food from an image using AI
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeFoodBody"
+      responses:
+        "200":
+          description: Nutrition analysis result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NutritionAnalysis"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /food-logs:
+    get:
+      operationId: getFoodLogs
+      tags: [food-logs]
+      summary: Get food logs for a specific date
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: "Date in YYYY-MM-DD format (defaults to today)"
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of food logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FoodLog"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: createFoodLog
+      tags: [food-logs]
+      summary: Create a new food log entry
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFoodLogBody"
+      responses:
+        "201":
+          description: Created food log
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodLog"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /food-logs/{id}:
+    delete:
+      operationId: deleteFoodLog
+      tags: [food-logs]
+      summary: Delete a food log entry
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /analytics/daily:
+    get:
+      operationId: getDailyAnalytics
+      tags: [analytics]
+      summary: Get daily nutrition summary
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: "Date in YYYY-MM-DD format (defaults to today)"
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Daily analytics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyAnalytics"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /analytics/weekly:
+    get:
+      operationId: getWeeklyAnalytics
+      tags: [analytics]
+      summary: Get weekly nutrition data (last 7 days)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Weekly analytics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WeeklyAnalytics"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /analytics/monthly:
+    get:
+      operationId: getMonthlyAnalytics
+      tags: [analytics]
+      summary: Get monthly nutrition data (last 30 days)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Monthly analytics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonthlyAnalytics"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
   schemas:
     HealthStatus:
       type: object
@@ -34,3 +336,322 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    DeleteResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+      required:
+        - success
+
+    RegisterBody:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 6
+        name:
+          type: string
+      required:
+        - email
+        - password
+        - name
+
+    LoginBody:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+      required:
+        - email
+        - password
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        user:
+          $ref: "#/components/schemas/User"
+      required:
+        - token
+        - user
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+        name:
+          type: string
+        dailyCalorieGoal:
+          type: integer
+        dailyProteinGoal:
+          type: integer
+        dailyCarbsGoal:
+          type: integer
+        dailyFatGoal:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - email
+        - name
+        - dailyCalorieGoal
+        - dailyProteinGoal
+        - dailyCarbsGoal
+        - dailyFatGoal
+        - createdAt
+
+    UpdateUserBody:
+      type: object
+      properties:
+        name:
+          type: string
+        dailyCalorieGoal:
+          type: integer
+        dailyProteinGoal:
+          type: integer
+        dailyCarbsGoal:
+          type: integer
+        dailyFatGoal:
+          type: integer
+
+    AnalyzeFoodBody:
+      type: object
+      properties:
+        imageBase64:
+          type: string
+          description: "Base64 encoded image with data URL prefix (data:image/jpeg;base64,...)"
+      required:
+        - imageBase64
+
+    NutritionAnalysis:
+      type: object
+      properties:
+        foodName:
+          type: string
+        calories:
+          type: integer
+        protein:
+          type: number
+        carbs:
+          type: number
+        fat:
+          type: number
+        healthScore:
+          type: number
+        ingredients:
+          type: array
+          items:
+            type: string
+      required:
+        - foodName
+        - calories
+        - protein
+        - carbs
+        - fat
+        - healthScore
+        - ingredients
+
+    CreateFoodLogBody:
+      type: object
+      properties:
+        imageData:
+          type: string
+          description: "Base64 encoded image data URL (optional)"
+        foodName:
+          type: string
+        calories:
+          type: integer
+        protein:
+          type: number
+        carbs:
+          type: number
+        fat:
+          type: number
+        healthScore:
+          type: number
+        ingredients:
+          type: array
+          items:
+            type: string
+        loggedAt:
+          type: string
+          format: date-time
+      required:
+        - foodName
+        - calories
+        - protein
+        - carbs
+        - fat
+        - healthScore
+        - ingredients
+
+    FoodLog:
+      type: object
+      properties:
+        id:
+          type: integer
+        userId:
+          type: integer
+        imageData:
+          type: string
+          nullable: true
+        foodName:
+          type: string
+        calories:
+          type: integer
+        protein:
+          type: number
+        carbs:
+          type: number
+        fat:
+          type: number
+        healthScore:
+          type: number
+        ingredients:
+          type: array
+          items:
+            type: string
+        loggedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - foodName
+        - calories
+        - protein
+        - carbs
+        - fat
+        - healthScore
+        - ingredients
+        - loggedAt
+        - createdAt
+
+    DayData:
+      type: object
+      properties:
+        date:
+          type: string
+        calories:
+          type: integer
+        protein:
+          type: number
+        carbs:
+          type: number
+        fat:
+          type: number
+        logCount:
+          type: integer
+      required:
+        - date
+        - calories
+        - protein
+        - carbs
+        - fat
+        - logCount
+
+    DailyAnalytics:
+      type: object
+      properties:
+        date:
+          type: string
+        totalCalories:
+          type: integer
+        totalProtein:
+          type: number
+        totalCarbs:
+          type: number
+        totalFat:
+          type: number
+        calorieGoal:
+          type: integer
+        proteinGoal:
+          type: integer
+        carbsGoal:
+          type: integer
+        fatGoal:
+          type: integer
+        logCount:
+          type: integer
+      required:
+        - date
+        - totalCalories
+        - totalProtein
+        - totalCarbs
+        - totalFat
+        - calorieGoal
+        - proteinGoal
+        - carbsGoal
+        - fatGoal
+        - logCount
+
+    WeeklyAnalytics:
+      type: object
+      properties:
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/DayData"
+        averageCalories:
+          type: integer
+        averageProtein:
+          type: number
+        averageCarbs:
+          type: number
+        averageFat:
+          type: number
+      required:
+        - days
+        - averageCalories
+        - averageProtein
+        - averageCarbs
+        - averageFat
+
+    MonthlyAnalytics:
+      type: object
+      properties:
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/DayData"
+        averageCalories:
+          type: integer
+        averageProtein:
+          type: number
+        averageCarbs:
+          type: number
+        averageFat:
+          type: number
+        totalLogs:
+          type: integer
+      required:
+        - days
+        - averageCalories
+        - averageProtein
+        - averageCarbs
+        - averageFat
+        - totalLogs

@@ -1,0 +1,57 @@
+/**
+ * Cal Tracker color tokens — dark-first theme inspired by CalAI.
+ */
+
+const colors = {
+  light: {
+    text: "#1C1C1E",
+    tint: "#FF6B00",
+    background: "#F2F2F7",
+    foreground: "#1C1C1E",
+    card: "#FFFFFF",
+    cardForeground: "#1C1C1E",
+    primary: "#FF6B00",
+    primaryForeground: "#FFFFFF",
+    secondary: "#E5E5EA",
+    secondaryForeground: "#1C1C1E",
+    muted: "#E5E5EA",
+    mutedForeground: "#8E8E93",
+    accent: "#FF6B00",
+    accentForeground: "#FFFFFF",
+    destructive: "#FF3B30",
+    destructiveForeground: "#FFFFFF",
+    border: "#C6C6C8",
+    input: "#FFFFFF",
+    protein: "#FF6B6B",
+    carbs: "#FFA500",
+    fat: "#4A9EFF",
+    success: "#30D158",
+  },
+  dark: {
+    text: "#FFFFFF",
+    tint: "#FF6B00",
+    background: "#161618",
+    foreground: "#FFFFFF",
+    card: "#242426",
+    cardForeground: "#FFFFFF",
+    primary: "#FF6B00",
+    primaryForeground: "#FFFFFF",
+    secondary: "#2C2C2E",
+    secondaryForeground: "#EBEBF5",
+    muted: "#2C2C2E",
+    mutedForeground: "#8E8E93",
+    accent: "#FF6B00",
+    accentForeground: "#FFFFFF",
+    destructive: "#FF453A",
+    destructiveForeground: "#FFFFFF",
+    border: "#38383A",
+    input: "#2C2C2E",
+    protein: "#FF6B6B",
+    carbs: "#FFA500",
+    fat: "#4A9EFF",
+    success: "#30D158",
+  },
+  radius: 16,
+};
+
+export default colors;
