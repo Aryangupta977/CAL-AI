@@ -15,7 +15,6 @@ import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { useColors } from "@/hooks/useColors";
-import { DonutChart } from "@/components/DonutChart";
 import { useCreateFoodLog } from "@workspace/api-client-react";
 import * as Haptics from "expo-haptics";
 import { useQueryClient } from "@tanstack/react-query";
@@ -31,6 +30,15 @@ interface NutritionResult {
   ingredients: string[];
 }
 
+type MealType = "Breakfast" | "Lunch" | "Dinner" | "Snack";
+
+const MEAL_TYPES: { label: MealType; icon: string }[] = [
+  { label: "Breakfast", icon: "☀️" },
+  { label: "Lunch", icon: "🥗" },
+  { label: "Dinner", icon: "🌙" },
+  { label: "Snack", icon: "🍿" },
+];
+
 async function getStoredToken(): Promise<string | null> {
   try {
     return await AsyncStorage.getItem("@cal_tracker_token");
@@ -43,6 +51,38 @@ const BASE_URL = process.env["EXPO_PUBLIC_DOMAIN"]
   ? `https://${process.env["EXPO_PUBLIC_DOMAIN"]}`
   : "";
 
+function CornerBrackets({ color }: { color: string }) {
+  const size = 24;
+  const thickness = 3;
+  const corner: Record<string, object> = {
+    tl: { top: 0, left: 0, borderTopWidth: thickness, borderLeftWidth: thickness },
+    tr: { top: 0, right: 0, borderTopWidth: thickness, borderRightWidth: thickness },
+    bl: { bottom: 0, left: 0, borderBottomWidth: thickness, borderLeftWidth: thickness },
+    br: { bottom: 0, right: 0, borderBottomWidth: thickness, borderRightWidth: thickness },
+  };
+  return (
+    <>
+      {Object.entries(corner).map(([key, style]) => (
+        <View
+          key={key}
+          style={[
+            styles.corner,
+            { width: size, height: size, borderColor: color },
+            style,
+          ]}
+        />
+      ))}
+    </>
+  );
+}
+
+function healthScoreColor(score: number): string {
+  if (score >= 8) return "#30D158";
+  if (score >= 6) return "#FFD60A";
+  if (score >= 4) return "#FF9F0A";
+  return "#FF453A";
+}
+
 export default function ScanScreen() {
   const router = useRouter();
   const colors = useColors();
@@ -53,46 +93,35 @@ export default function ScanScreen() {
   const [analyzing, setAnalyzing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<NutritionResult | null>(null);
+  const [mealType, setMealType] = useState<MealType>("Snack");
   const { mutateAsync: createFoodLog } = useCreateFoodLog();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const topPad = Platform.OS === "web" ? 60 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   const pickImage = async (useCamera: boolean) => {
-    let permission;
-    if (useCamera) {
-      permission = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert("Permission needed", "Camera permission is required to scan food.");
-        return;
-      }
-    } else {
-      permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert("Permission needed", "Photo library access is required.");
-        return;
-      }
+    const permission = useCamera
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+    if (!permission.granted) {
+      Alert.alert(
+        "Permission needed",
+        useCamera ? "Camera access is required." : "Photo library access is required.",
+      );
+      return;
     }
 
     const picked = await (useCamera
-      ? ImagePicker.launchCameraAsync({
-          mediaTypes: "images",
-          quality: 0.7,
-          base64: true,
-        })
-      : ImagePicker.launchImageLibraryAsync({
-          mediaTypes: "images",
-          quality: 0.7,
-          base64: true,
-        }));
+      ? ImagePicker.launchCameraAsync({ mediaTypes: "images", quality: 0.75, base64: true })
+      : ImagePicker.launchImageLibraryAsync({ mediaTypes: "images", quality: 0.75, base64: true }));
 
     if (!picked.canceled && picked.assets[0]) {
       const asset = picked.assets[0];
       setImageUri(asset.uri);
       setResult(null);
-
       if (asset.base64) {
-        const mimeType = asset.mimeType ?? "image/jpeg";
-        const dataUrl = `data:${mimeType};base64,${asset.base64}`;
+        const mime = asset.mimeType ?? "image/jpeg";
+        const dataUrl = `data:${mime};base64,${asset.base64}`;
         setImageBase64(dataUrl);
         analyzeImage(dataUrl);
       }
@@ -111,20 +140,15 @@ export default function ScanScreen() {
         },
         body: JSON.stringify({ imageBase64: base64 }),
       });
-
       if (!response.ok) {
         const err = (await response.json().catch(() => ({}))) as { error?: string };
         throw new Error(err.error ?? "Analysis failed");
       }
-
       const data = (await response.json()) as NutritionResult;
       setResult(data);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
-      Alert.alert(
-        "Analysis failed",
-        (e as Error).message ?? "Could not analyze the image. Please try again.",
-      );
+      Alert.alert("Analysis failed", (e as Error).message ?? "Please try again.");
     } finally {
       setAnalyzing(false);
     }
@@ -150,7 +174,7 @@ export default function ScanScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
     } catch {
-      Alert.alert("Error", "Failed to save food log. Please try again.");
+      Alert.alert("Error", "Failed to save. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -160,8 +184,8 @@ export default function ScanScreen() {
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
       <View style={[styles.header, { paddingTop: topPad + 8 }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.closeBtn}>
-          <Feather name="x" size={22} color={colors.foreground} />
+        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+          <Feather name="chevron-left" size={26} color={colors.foreground} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: colors.foreground }]}>Scan Food</Text>
         <View style={{ width: 36 }} />
@@ -169,104 +193,167 @@ export default function ScanScreen() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: bottomPad + 32 }}
+        contentContainerStyle={{ paddingBottom: bottomPad + 40 }}
       >
-        {/* Image Preview */}
-        {imageUri ? (
-          <View style={styles.imageContainer}>
-            <Image source={{ uri: imageUri }} style={styles.foodImage} resizeMode="cover" />
-            {analyzing && (
-              <View style={styles.analyzingOverlay}>
-                <ActivityIndicator size="large" color={colors.primary} />
-                <Text style={styles.analyzingText}>Analyzing nutrition...</Text>
-              </View>
+        {/* ── Viewfinder / Image preview ── */}
+        {result ? (
+          <View style={styles.resultImageContainer}>
+            {imageUri && (
+              <Image source={{ uri: imageUri }} style={styles.resultImage} resizeMode="cover" />
             )}
           </View>
         ) : (
-          <View
-            style={[
-              styles.placeholder,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <Feather name="camera" size={48} color={colors.mutedForeground} />
-            <Text style={[styles.placeholderText, { color: colors.mutedForeground }]}>
-              Take or pick a photo of your meal
-            </Text>
+          <View style={[styles.viewfinder, { backgroundColor: "#1A1A1C" }]}>
+            {imageUri ? (
+              <>
+                <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFillObject} />
+                {analyzing && (
+                  <View style={styles.analyzingOverlay}>
+                    <ActivityIndicator size="large" color={colors.primary} />
+                    <Text style={styles.analyzingText}>Analyzing nutrition...</Text>
+                  </View>
+                )}
+              </>
+            ) : (
+              <View style={styles.viewfinderContent}>
+                <Feather name="camera-off" size={36} color="#555" />
+                <Text style={styles.viewfinderText}>Take a photo of your meal</Text>
+              </View>
+            )}
+            <CornerBrackets color={colors.primary} />
           </View>
         )}
 
-        {/* Camera buttons */}
+        {/* ── Meal type (only before result) ── */}
         {!result && (
-          <View style={styles.cameraButtons}>
+          <>
+            <Text style={[styles.sectionLabel, { color: colors.foreground }]}>Meal type</Text>
+            <View style={styles.mealTypeRow}>
+              {MEAL_TYPES.map((m) => {
+                const active = mealType === m.label;
+                return (
+                  <TouchableOpacity
+                    key={m.label}
+                    style={[
+                      styles.mealPill,
+                      {
+                        backgroundColor: active ? colors.primary : colors.card,
+                        borderColor: active ? colors.primary : colors.border,
+                      },
+                    ]}
+                    onPress={() => setMealType(m.label)}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.mealPillEmoji}>{m.icon}</Text>
+                    <Text
+                      style={[
+                        styles.mealPillLabel,
+                        { color: active ? "#FFF" : colors.mutedForeground },
+                      ]}
+                    >
+                      {m.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={[styles.sectionLabel, { color: colors.foreground }]}>Add photo</Text>
             <TouchableOpacity
-              style={[styles.cameraBtn, { backgroundColor: colors.primary }]}
+              style={[styles.takePhotoBtn, { backgroundColor: colors.primary }]}
               onPress={() => pickImage(true)}
               activeOpacity={0.85}
             >
               <Feather name="camera" size={20} color="#FFF" />
-              <Text style={styles.cameraBtnText}>Take Photo</Text>
+              <Text style={styles.takeBtnText}>Take Photo</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[
-                styles.galleryBtn,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
+              style={[styles.libraryBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
               onPress={() => pickImage(false)}
               activeOpacity={0.85}
             >
-              <Feather name="image" size={20} color={colors.foreground} />
-              <Text style={[styles.galleryBtnText, { color: colors.foreground }]}>Gallery</Text>
+              <Feather name="image" size={18} color={colors.mutedForeground} />
+              <Text style={[styles.libraryBtnText, { color: colors.foreground }]}>
+                Choose from Library
+              </Text>
             </TouchableOpacity>
-          </View>
+          </>
         )}
 
-        {/* Nutrition Result */}
+        {/* ── Nutrition Result ── */}
         {result && !analyzing && (
           <View style={styles.resultSection}>
-            <Text style={[styles.foodName, { color: colors.foreground }]}>{result.foodName}</Text>
-
-            {/* Calories big card */}
-            <View style={[styles.caloriesCard, { backgroundColor: colors.card }]}>
-              <Feather name="zap" size={20} color={colors.primary} />
-              <Text style={[styles.caloriesLabel, { color: colors.mutedForeground }]}>
-                Calories
+            <View style={styles.resultTitleRow}>
+              <Text style={[styles.resultFoodName, { color: colors.foreground }]}>
+                {result.foodName}
               </Text>
-              <Text style={[styles.caloriesValue, { color: colors.foreground }]}>
+              <View
+                style={[
+                  styles.healthBadge,
+                  { backgroundColor: `${healthScoreColor(result.healthScore)}22` },
+                ]}
+              >
+                <Text style={[styles.healthScore, { color: healthScoreColor(result.healthScore) }]}>
+                  {result.healthScore.toFixed(0)}/10
+                </Text>
+              </View>
+            </View>
+
+            {/* Calorie big card */}
+            <View style={[styles.bigCalCard, { backgroundColor: colors.card }]}>
+              <View style={styles.bigCalLeft}>
+                <Feather name="zap" size={20} color={colors.primary} />
+                <Text style={[styles.bigCalLabel, { color: colors.mutedForeground }]}>
+                  Calories
+                </Text>
+              </View>
+              <Text style={[styles.bigCalValue, { color: colors.foreground }]}>
                 {result.calories}
               </Text>
             </View>
 
-            {/* Macros */}
+            {/* Macro grid */}
             <View style={styles.macroGrid}>
-              <MacroBlock label="Protein" value={result.protein} color={colors.protein} />
-              <MacroBlock label="Carbs" value={result.carbs} color={colors.carbs} />
-              <MacroBlock label="Fat" value={result.fat} color={colors.fat} />
+              <NutrientBlock
+                label="Protein"
+                value={result.protein}
+                color={colors.protein}
+                icon="zap"
+              />
+              <NutrientBlock
+                label="Carbs"
+                value={result.carbs}
+                color={colors.carbs}
+                icon="sun"
+              />
+              <NutrientBlock
+                label="Fat"
+                value={result.fat}
+                color={colors.fat}
+                icon="droplet"
+              />
             </View>
 
-            {/* Health score */}
+            {/* Health bar */}
             <View style={[styles.healthCard, { backgroundColor: colors.card }]}>
               <View style={styles.healthHeader}>
-                <Feather name="heart" size={16} color={colors.destructive} />
+                <Feather name="heart" size={15} color={healthScoreColor(result.healthScore)} />
                 <Text style={[styles.healthTitle, { color: colors.foreground }]}>
                   Health Score
                 </Text>
-                <Text style={[styles.healthScore, { color: colors.foreground }]}>
+                <Text
+                  style={[styles.healthScoreText, { color: healthScoreColor(result.healthScore) }]}
+                >
                   {result.healthScore.toFixed(1)}/10
                 </Text>
               </View>
-              <View style={[styles.healthBar, { backgroundColor: colors.border }]}>
+              <View style={[styles.healthBarBg, { backgroundColor: colors.border }]}>
                 <View
                   style={[
-                    styles.healthFill,
+                    styles.healthBarFill,
                     {
                       width: `${result.healthScore * 10}%` as `${number}%`,
-                      backgroundColor:
-                        result.healthScore >= 7
-                          ? colors.success
-                          : result.healthScore >= 5
-                            ? colors.carbs
-                            : colors.destructive,
+                      backgroundColor: healthScoreColor(result.healthScore),
                     },
                   ]}
                 />
@@ -279,19 +366,17 @@ export default function ScanScreen() {
                 <Text style={[styles.ingredientsTitle, { color: colors.foreground }]}>
                   Ingredients
                 </Text>
-                <View style={styles.ingredientsTags}>
+                <View style={styles.tagsWrap}>
                   {result.ingredients.map((ing, i) => (
                     <View key={i} style={[styles.tag, { backgroundColor: colors.secondary }]}>
-                      <Text style={[styles.tagText, { color: colors.secondaryForeground }]}>
-                        {ing}
-                      </Text>
+                      <Text style={[styles.tagText, { color: colors.mutedForeground }]}>{ing}</Text>
                     </View>
                   ))}
                 </View>
               </View>
             )}
 
-            {/* Action buttons */}
+            {/* Actions */}
             <View style={styles.actionRow}>
               <TouchableOpacity
                 style={[styles.retakeBtn, { borderColor: colors.border }]}
@@ -300,7 +385,7 @@ export default function ScanScreen() {
                   setImageUri(null);
                   setImageBase64(null);
                 }}
-                activeOpacity={0.85}
+                activeOpacity={0.8}
               >
                 <Text style={[styles.retakeBtnText, { color: colors.foreground }]}>Try Again</Text>
               </TouchableOpacity>
@@ -316,7 +401,7 @@ export default function ScanScreen() {
                 {saving ? (
                   <ActivityIndicator color="#FFF" />
                 ) : (
-                  <Text style={styles.saveBtnText}>Done</Text>
+                  <Text style={styles.saveBtnText}>Log Meal</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -327,34 +412,42 @@ export default function ScanScreen() {
   );
 }
 
-function MacroBlock({
+function NutrientBlock({
   label,
   value,
   color,
+  icon,
 }: {
   label: string;
   value: number;
   color: string;
+  icon: "zap" | "sun" | "droplet";
 }) {
   const colors = useColors();
   return (
-    <View style={[styles.macroBlock, { backgroundColor: colors.card }]}>
-      <Text style={[styles.macroLabel, { color: colors.mutedForeground }]}>{label}</Text>
-      <Text style={[styles.macroValue, { color: colors.foreground }]}>{value.toFixed(1)}g</Text>
+    <View style={[styles.nutrientBlock, { backgroundColor: colors.card }]}>
+      <View style={[styles.nutrientIconBg, { backgroundColor: `${color}22` }]}>
+        <Feather name={icon} size={16} color={color} />
+      </View>
+      <Text style={[styles.nutrientValue, { color: colors.foreground }]}>
+        {value.toFixed(1)}g
+      </Text>
+      <Text style={[styles.nutrientLabel, { color: colors.mutedForeground }]}>{label}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingBottom: 12,
   },
-  closeBtn: {
+  backBtn: {
     width: 36,
     height: 36,
     justifyContent: "center",
@@ -364,21 +457,30 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontFamily: "Inter_600SemiBold",
   },
-  imageContainer: {
-    marginHorizontal: 16,
+
+  /* Viewfinder */
+  viewfinder: {
+    marginHorizontal: 20,
     borderRadius: 20,
+    height: 240,
     overflow: "hidden",
-    height: 260,
-    marginBottom: 16,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 24,
     position: "relative",
   },
-  foodImage: {
-    width: "100%",
-    height: "100%",
+  viewfinderContent: {
+    alignItems: "center",
+    gap: 12,
+  },
+  viewfinderText: {
+    color: "#555",
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
   },
   analyzingOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.6)",
+    backgroundColor: "rgba(0,0,0,0.65)",
     justifyContent: "center",
     alignItems: "center",
     gap: 12,
@@ -388,104 +490,158 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Inter_500Medium",
   },
-  placeholder: {
-    marginHorizontal: 16,
-    height: 200,
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 12,
-    borderWidth: 2,
-    borderStyle: "dashed",
-    marginBottom: 20,
+  corner: {
+    position: "absolute",
+    borderRadius: 4,
   },
-  placeholderText: {
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-    textAlign: "center",
-    paddingHorizontal: 32,
-  },
-  cameraButtons: {
-    flexDirection: "row",
-    gap: 10,
-    paddingHorizontal: 16,
-    marginBottom: 20,
-  },
-  cameraBtn: {
-    flex: 1,
-    height: 50,
-    borderRadius: 14,
-    justifyContent: "center",
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 8,
-  },
-  cameraBtnText: {
-    color: "#FFF",
+
+  /* Meal type */
+  sectionLabel: {
     fontSize: 15,
     fontFamily: "Inter_600SemiBold",
+    paddingHorizontal: 20,
+    marginBottom: 12,
   },
-  galleryBtn: {
-    flex: 1,
-    height: 50,
-    borderRadius: 14,
-    justifyContent: "center",
-    alignItems: "center",
+  mealTypeRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
+    paddingHorizontal: 20,
+    marginBottom: 24,
+  },
+  mealPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: 24,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderWidth: 1,
   },
-  galleryBtnText: {
+  mealPillEmoji: {
+    fontSize: 14,
+  },
+  mealPillLabel: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+  },
+
+  /* Photo buttons */
+  takePhotoBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    marginHorizontal: 20,
+    height: 54,
+    borderRadius: 16,
+    marginBottom: 12,
+  },
+  takeBtnText: {
+    color: "#FFF",
+    fontSize: 16,
+    fontFamily: "Inter_600SemiBold",
+  },
+  libraryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    marginHorizontal: 20,
+    height: 54,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  libraryBtnText: {
     fontSize: 15,
     fontFamily: "Inter_500Medium",
+  },
+
+  /* Result */
+  resultImageContainer: {
+    marginHorizontal: 20,
+    borderRadius: 20,
+    overflow: "hidden",
+    height: 200,
+    marginBottom: 16,
+  },
+  resultImage: {
+    width: "100%",
+    height: "100%",
   },
   resultSection: {
     paddingHorizontal: 16,
     gap: 12,
   },
-  foodName: {
-    fontSize: 22,
-    fontFamily: "Inter_700Bold",
-    letterSpacing: -0.5,
+  resultTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     marginBottom: 4,
   },
-  caloriesCard: {
+  resultFoodName: {
+    fontSize: 20,
+    fontFamily: "Inter_700Bold",
+    flex: 1,
+    marginRight: 10,
+  },
+  healthBadge: {
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  healthScore: {
+    fontSize: 13,
+    fontFamily: "Inter_700Bold",
+  },
+  bigCalCard: {
     borderRadius: 16,
     padding: 16,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    justifyContent: "space-between",
   },
-  caloriesLabel: {
-    fontSize: 14,
+  bigCalLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  bigCalLabel: {
+    fontSize: 15,
     fontFamily: "Inter_400Regular",
-    flex: 1,
   },
-  caloriesValue: {
-    fontSize: 28,
+  bigCalValue: {
+    fontSize: 32,
     fontFamily: "Inter_700Bold",
   },
   macroGrid: {
     flexDirection: "row",
     gap: 10,
   },
-  macroBlock: {
+  nutrientBlock: {
     flex: 1,
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 14,
-    gap: 4,
+    gap: 6,
   },
-  macroLabel: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
+  nutrientIconBg: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    justifyContent: "center",
+    alignItems: "center",
   },
-  macroValue: {
+  nutrientValue: {
     fontSize: 18,
     fontFamily: "Inter_700Bold",
   },
+  nutrientLabel: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+  },
   healthCard: {
     borderRadius: 16,
-    padding: 16,
+    padding: 14,
     gap: 10,
   },
   healthHeader: {
@@ -498,37 +654,37 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Inter_500Medium",
   },
-  healthScore: {
+  healthScoreText: {
     fontSize: 14,
-    fontFamily: "Inter_600SemiBold",
+    fontFamily: "Inter_700Bold",
   },
-  healthBar: {
-    height: 8,
-    borderRadius: 4,
+  healthBarBg: {
+    height: 6,
+    borderRadius: 3,
     overflow: "hidden",
   },
-  healthFill: {
+  healthBarFill: {
     height: "100%",
-    borderRadius: 4,
+    borderRadius: 3,
   },
   ingredientsCard: {
     borderRadius: 16,
-    padding: 16,
+    padding: 14,
     gap: 10,
   },
   ingredientsTitle: {
     fontSize: 14,
     fontFamily: "Inter_600SemiBold",
   },
-  ingredientsTags: {
+  tagsWrap: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 6,
   },
   tag: {
     borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
   tagText: {
     fontSize: 12,
@@ -537,11 +693,11 @@ const styles = StyleSheet.create({
   actionRow: {
     flexDirection: "row",
     gap: 10,
-    marginTop: 8,
+    marginTop: 4,
   },
   retakeBtn: {
     flex: 1,
-    height: 50,
+    height: 52,
     borderRadius: 14,
     justifyContent: "center",
     alignItems: "center",
@@ -552,8 +708,8 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_500Medium",
   },
   saveBtn: {
-    flex: 1,
-    height: 50,
+    flex: 2,
+    height: 52,
     borderRadius: 14,
     justifyContent: "center",
     alignItems: "center",

@@ -26,7 +26,6 @@ import * as Haptics from "expo-haptics";
 function todayStr() {
   return new Date().toISOString().split("T")[0]!;
 }
-
 function yesterdayStr() {
   const d = new Date();
   d.setDate(d.getDate() - 1);
@@ -42,7 +41,6 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const dateStr = selectedDate === "today" ? todayStr() : yesterdayStr();
-
   const { data: analytics, refetch: refetchAnalytics } = useGetDailyAnalytics({ date: dateStr });
   const { data: foodLogs, refetch: refetchLogs } = useGetFoodLogs({ date: dateStr });
   const { mutate: deleteMutate } = useDeleteFoodLog();
@@ -57,9 +55,7 @@ export default function HomeScreen() {
   const fatGoal = analytics?.fatGoal ?? user?.dailyFatGoal ?? 65;
 
   const caloriesLeft = calorieGoal - totalCalories;
-  const proteinLeft = proteinGoal - totalProtein;
-  const carbsLeft = carbsGoal - totalCarbs;
-  const fatLeft = fatGoal - totalFat;
+  const calorieProgress = Math.min(totalCalories / calorieGoal, 1);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -75,13 +71,21 @@ export default function HomeScreen() {
         style: "destructive",
         onPress: () => {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-          deleteMutate({ id }, { onSuccess: () => { refetchLogs(); refetchAnalytics(); } });
+          deleteMutate(
+            { id },
+            {
+              onSuccess: () => {
+                refetchLogs();
+                refetchAnalytics();
+              },
+            },
+          );
         },
       },
     ]);
   };
 
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const topPad = Platform.OS === "web" ? 60 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   return (
@@ -89,39 +93,42 @@ export default function HomeScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+          />
         }
-        contentContainerStyle={{ paddingBottom: bottomPad + 100 }}
+        contentContainerStyle={{ paddingBottom: bottomPad + 110 }}
       >
-        {/* Header */}
-        <View style={[styles.header, { paddingTop: topPad + 16 }]}>
-          <View style={styles.headerLeft}>
-            <View style={[styles.logoCircle, { backgroundColor: colors.primary }]}>
-              <Feather name="zap" size={16} color="#FFF" />
-            </View>
-            <Text style={[styles.headerTitle, { color: colors.foreground }]}>Cal AI</Text>
-          </View>
-          <View style={styles.headerRight}>
-            <View style={[styles.streakBadge, { backgroundColor: colors.card }]}>
-              <Feather name="zap" size={14} color={colors.primary} />
-              <Text style={[styles.streakText, { color: colors.foreground }]}>
-                {analytics?.logCount ?? 0}
-              </Text>
-            </View>
+        {/* ── Header ── */}
+        <View style={[styles.header, { paddingTop: topPad + 12 }]}>
+          <Text style={[styles.appName, { color: colors.foreground }]}>Cal AI</Text>
+          <View style={[styles.fireBadge, { backgroundColor: colors.primary }]}>
+            <Feather name="zap" size={13} color="#FFF" />
+            <Text style={styles.fireBadgeText}>{analytics?.logCount ?? 0}</Text>
           </View>
         </View>
 
-        {/* Date Toggle */}
-        <View style={styles.dateToggle}>
-          {["today", "yesterday"].map((d) => (
+        {/* ── Date toggle ── */}
+        <View style={styles.dateRow}>
+          {(["today", "yesterday"] as const).map((d) => (
             <TouchableOpacity
               key={d}
-              onPress={() => setSelectedDate(d as "today" | "yesterday")}
+              onPress={() => setSelectedDate(d)}
+              activeOpacity={0.7}
             >
               <Text
                 style={[
                   styles.dateTab,
-                  { color: selectedDate === d ? colors.foreground : colors.mutedForeground },
+                  {
+                    color:
+                      selectedDate === d
+                        ? colors.foreground
+                        : colors.mutedForeground,
+                    fontFamily:
+                      selectedDate === d ? "Inter_700Bold" : "Inter_400Regular",
+                  },
                 ]}
               >
                 {d.charAt(0).toUpperCase() + d.slice(1)}
@@ -130,68 +137,72 @@ export default function HomeScreen() {
           ))}
         </View>
 
-        {/* Calorie Card */}
+        {/* ── Calorie card ── */}
         <View style={[styles.calorieCard, { backgroundColor: colors.card }]}>
           <View style={styles.calorieLeft}>
-            <Text style={[styles.calorieNumber, { color: colors.foreground }]}>
-              {Math.max(caloriesLeft, 0)}
+            <Text style={[styles.calorieNum, { color: colors.foreground }]}>
+              {Math.max(caloriesLeft, 0).toLocaleString()}
             </Text>
             <Text style={[styles.calorieLabel, { color: colors.mutedForeground }]}>
-              {caloriesLeft < 0 ? "Calories over" : "Calories left"}
+              {caloriesLeft < 0 ? "Calories over goal" : "Calories left"}
             </Text>
           </View>
           <DonutChart
-            progress={totalCalories / calorieGoal}
-            size={90}
+            progress={calorieProgress}
+            size={96}
             strokeWidth={10}
             color={caloriesLeft < 0 ? colors.destructive : colors.primary}
-            backgroundColor={colors.border}
+            backgroundColor="#2C2C2E"
           >
-            <Feather name="zap" size={20} color={colors.primary} />
+            <Feather
+              name="zap"
+              size={22}
+              color={caloriesLeft < 0 ? colors.destructive : colors.primary}
+            />
           </DonutChart>
         </View>
 
-        {/* Macros Row */}
-        <View style={styles.macrosRow}>
+        {/* ── Macro cards ── */}
+        <View style={styles.macroRow}>
           <MacroCard
-            label="Protein"
-            value={Math.round(totalProtein)}
+            label="Protein left"
+            value={Math.round(Math.max(proteinGoal - totalProtein, 0))}
             goal={proteinGoal}
-            left={Math.round(proteinLeft)}
+            consumed={totalProtein}
             unit="g"
             color={colors.protein}
-            overLabel="over"
+            iconName="zap"
           />
           <MacroCard
-            label="Carbs"
-            value={Math.round(totalCarbs)}
+            label="Carbs left"
+            value={Math.round(Math.max(carbsGoal - totalCarbs, 0))}
             goal={carbsGoal}
-            left={Math.round(carbsLeft)}
+            consumed={totalCarbs}
             unit="g"
             color={colors.carbs}
-            overLabel="left"
+            iconName="sun"
           />
           <MacroCard
-            label="Fat"
-            value={Math.round(totalFat)}
+            label="Fats left"
+            value={Math.round(Math.max(fatGoal - totalFat, 0))}
             goal={fatGoal}
-            left={Math.round(fatLeft)}
+            consumed={totalFat}
             unit="g"
             color={colors.fat}
-            overLabel="left"
+            iconName="droplet"
           />
         </View>
 
-        {/* Recent Logs */}
+        {/* ── Recent logs ── */}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-            {selectedDate === "today" ? "Today's meals" : "Yesterday's meals"}
+            Recently uploaded
           </Text>
           {!foodLogs || foodLogs.length === 0 ? (
-            <View style={[styles.emptyState, { backgroundColor: colors.card }]}>
-              <Feather name="camera" size={32} color={colors.mutedForeground} />
-              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-                No meals logged yet
+            <View style={[styles.emptyCard, { backgroundColor: colors.card }]}>
+              <Feather name="camera" size={36} color={colors.mutedForeground} />
+              <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
+                No meals yet
               </Text>
               <Text style={[styles.emptySubtext, { color: colors.mutedForeground }]}>
                 Tap + to scan your first meal
@@ -208,7 +219,12 @@ export default function HomeScreen() {
                 protein={log.protein}
                 carbs={log.carbs}
                 fat={log.fat}
-                loggedAt={typeof log.loggedAt === "string" ? log.loggedAt : log.loggedAt.toISOString()}
+                healthScore={log.healthScore}
+                loggedAt={
+                  typeof log.loggedAt === "string"
+                    ? log.loggedAt
+                    : (log.loggedAt as Date).toISOString()
+                }
                 onDelete={handleDelete}
               />
             ))
@@ -216,17 +232,17 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
-      {/* FAB */}
+      {/* ── FAB ── */}
       {selectedDate === "today" && (
         <TouchableOpacity
-          style={[styles.fab, { backgroundColor: colors.primary }]}
+          style={[styles.fab, { backgroundColor: colors.primary, bottom: bottomPad + 80 }]}
           onPress={() => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
             router.push("/scan");
           }}
           activeOpacity={0.85}
         >
-          <Feather name="plus" size={28} color="#FFF" />
+          <Feather name="plus" size={30} color="#FFF" />
         </TouchableOpacity>
       )}
     </View>
@@ -237,41 +253,31 @@ function MacroCard({
   label,
   value,
   goal,
-  left,
+  consumed,
   unit,
   color,
-  overLabel,
+  iconName,
 }: {
   label: string;
   value: number;
   goal: number;
-  left: number;
+  consumed: number;
   unit: string;
   color: string;
-  overLabel: string;
+  iconName: "zap" | "sun" | "droplet";
 }) {
   const colors = useColors();
-  const progress = goal > 0 ? value / goal : 0;
-  const isOver = left < 0;
+  const isOver = consumed > goal;
 
   return (
     <View style={[styles.macroCard, { backgroundColor: colors.card }]}>
       <Text style={[styles.macroValue, { color: colors.foreground }]}>
-        {Math.abs(left)}{unit}
+        {value}
+        {unit}
       </Text>
-      <Text style={[styles.macroSubLabel, { color: colors.mutedForeground }]}>
-        {isOver ? label + " over" : label + " left"}
-      </Text>
-      <View style={styles.macroChartContainer}>
-        <DonutChart
-          progress={progress}
-          size={52}
-          strokeWidth={6}
-          color={isOver ? colors.destructive : color}
-          backgroundColor={colors.border}
-        >
-          <Feather name="zap" size={10} color={color} />
-        </DonutChart>
+      <Text style={[styles.macroLabel, { color: colors.mutedForeground }]}>{label}</Text>
+      <View style={[styles.macroIconBg, { backgroundColor: isOver ? "#FF453A22" : `${color}22` }]}>
+        <Feather name={iconName} size={16} color={isOver ? colors.destructive : color} />
       </View>
     </View>
   );
@@ -279,68 +285,65 @@ function MacroCard({
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 20,
-    paddingBottom: 16,
+    paddingBottom: 10,
   },
-  headerLeft: { flexDirection: "row", alignItems: "center", gap: 10 },
-  logoCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  headerTitle: {
-    fontSize: 20,
+  appName: {
+    fontSize: 22,
     fontFamily: "Inter_700Bold",
+    letterSpacing: -0.3,
   },
-  headerRight: { flexDirection: "row", gap: 10 },
-  streakBadge: {
+  fireBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
     borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
-  streakText: {
+  fireBadgeText: {
+    color: "#FFF",
     fontSize: 13,
-    fontFamily: "Inter_600SemiBold",
+    fontFamily: "Inter_700Bold",
   },
-  dateToggle: {
+
+  dateRow: {
     flexDirection: "row",
-    paddingHorizontal: 20,
     gap: 20,
-    marginBottom: 16,
+    paddingHorizontal: 20,
+    marginBottom: 14,
   },
   dateTab: {
     fontSize: 17,
-    fontFamily: "Inter_600SemiBold",
   },
+
   calorieCard: {
     marginHorizontal: 16,
-    borderRadius: 20,
-    padding: 20,
+    borderRadius: 22,
+    padding: 22,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 12,
   },
-  calorieLeft: { gap: 4 },
-  calorieNumber: {
-    fontSize: 48,
+  calorieLeft: { gap: 6 },
+  calorieNum: {
+    fontSize: 52,
     fontFamily: "Inter_700Bold",
-    letterSpacing: -2,
+    letterSpacing: -2.5,
+    lineHeight: 56,
   },
   calorieLabel: {
-    fontSize: 14,
+    fontSize: 13,
     fontFamily: "Inter_400Regular",
   },
-  macrosRow: {
+
+  macroRow: {
     flexDirection: "row",
     gap: 10,
     paddingHorizontal: 16,
@@ -353,53 +356,60 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   macroValue: {
-    fontSize: 18,
+    fontSize: 19,
     fontFamily: "Inter_700Bold",
     letterSpacing: -0.5,
   },
-  macroSubLabel: {
+  macroLabel: {
     fontSize: 11,
     fontFamily: "Inter_400Regular",
   },
-  macroChartContainer: {
-    marginTop: 8,
+  macroIconBg: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 6,
   },
+
   section: {
     paddingHorizontal: 16,
-    gap: 12,
+    gap: 10,
   },
   sectionTitle: {
     fontSize: 17,
     fontFamily: "Inter_600SemiBold",
     marginBottom: 4,
   },
-  emptyState: {
-    borderRadius: 20,
-    padding: 40,
+  emptyCard: {
+    borderRadius: 22,
+    padding: 44,
     alignItems: "center",
-    gap: 10,
+    gap: 12,
   },
-  emptyText: {
-    fontSize: 15,
-    fontFamily: "Inter_500Medium",
+  emptyTitle: {
+    fontSize: 16,
+    fontFamily: "Inter_600SemiBold",
   },
   emptySubtext: {
     fontSize: 13,
     fontFamily: "Inter_400Regular",
+    textAlign: "center",
   },
+
   fab: {
     position: "absolute",
     right: 20,
-    bottom: 100,
-    width: 58,
-    height: 58,
-    borderRadius: 29,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     justifyContent: "center",
     alignItems: "center",
     shadowColor: "#FF6B00",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    elevation: 10,
   },
 });

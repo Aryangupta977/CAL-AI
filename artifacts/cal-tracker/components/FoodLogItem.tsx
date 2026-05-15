@@ -11,8 +11,16 @@ interface FoodLogItemProps {
   protein: number;
   carbs: number;
   fat: number;
+  healthScore?: number;
   loggedAt: string;
   onDelete?: (id: number) => void;
+}
+
+function healthScoreColor(score: number): string {
+  if (score >= 8) return "#30D158";
+  if (score >= 6) return "#FFD60A";
+  if (score >= 4) return "#FF9F0A";
+  return "#FF453A";
 }
 
 export function FoodLogItem({
@@ -23,6 +31,7 @@ export function FoodLogItem({
   protein,
   carbs,
   fat,
+  healthScore,
   loggedAt,
   onDelete,
 }: FoodLogItemProps) {
@@ -32,55 +41,72 @@ export function FoodLogItem({
     minute: "2-digit",
     hour12: true,
   });
+  const scoreColor = healthScore ? healthScoreColor(healthScore) : colors.mutedForeground;
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <TouchableOpacity
+      activeOpacity={0.75}
+      onLongPress={() => onDelete?.(id)}
+      style={[styles.container, { backgroundColor: colors.card }]}
+    >
       {imageData ? (
         <Image source={{ uri: imageData }} style={styles.image} />
       ) : (
-        <View style={[styles.imagePlaceholder, { backgroundColor: colors.muted }]}>
+        <View style={[styles.imagePlaceholder, { backgroundColor: colors.secondary }]}>
           <Feather name="image" size={20} color={colors.mutedForeground} />
         </View>
       )}
+
       <View style={styles.content}>
-        <View style={styles.header}>
+        {/* Top row: name + time */}
+        <View style={styles.topRow}>
           <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={1}>
             {foodName}
           </Text>
           <Text style={[styles.time, { color: colors.mutedForeground }]}>{time}</Text>
         </View>
+
+        {/* Calories row */}
+        <View style={styles.calRow}>
+          <Feather name="zap" size={12} color={colors.primary} />
+          <Text style={[styles.calText, { color: colors.foreground }]}>{calories} kcal</Text>
+        </View>
+
+        {/* Macros row */}
         <View style={styles.macroRow}>
-          <View style={styles.calRow}>
-            <Feather name="zap" size={13} color={colors.primary} />
-            <Text style={[styles.calText, { color: colors.foreground }]}>{calories} kcal</Text>
-          </View>
-          <View style={styles.macros}>
-            <MacroBadge label="P" value={Math.round(protein)} color={colors.protein} />
-            <MacroBadge label="C" value={Math.round(carbs)} color={colors.carbs} />
-            <MacroBadge label="F" value={Math.round(fat)} color={colors.fat} />
-          </View>
+          <MacroChip icon="zap" value={Math.round(protein)} color={colors.protein} />
+          <Text style={[styles.dot, { color: colors.mutedForeground }]}>•</Text>
+          <MacroChip icon="sun" value={Math.round(carbs)} color={colors.carbs} />
+          <Text style={[styles.dot, { color: colors.mutedForeground }]}>•</Text>
+          <MacroChip icon="droplet" value={Math.round(fat)} color={colors.fat} />
         </View>
       </View>
-      {onDelete && (
-        <TouchableOpacity
-          style={styles.deleteBtn}
-          onPress={() => onDelete(id)}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Feather name="trash-2" size={16} color={colors.mutedForeground} />
-        </TouchableOpacity>
+
+      {/* Health score */}
+      {healthScore !== undefined && (
+        <View style={styles.scoreContainer}>
+          <Text style={[styles.score, { color: scoreColor }]}>
+            {healthScore.toFixed(0)}/10
+          </Text>
+        </View>
       )}
-    </View>
+    </TouchableOpacity>
   );
 }
 
-function MacroBadge({ label, value, color }: { label: string; value: number; color: string }) {
+function MacroChip({
+  icon,
+  value,
+  color,
+}: {
+  icon: "zap" | "sun" | "droplet";
+  value: number;
+  color: string;
+}) {
   return (
-    <View style={styles.macroBadge}>
-      <View style={[styles.macroDot, { backgroundColor: color }]} />
-      <Text style={[styles.macroText, { color: "#8E8E93" }]}>
-        {value}g
-      </Text>
+    <View style={styles.macroChip}>
+      <Feather name={icon} size={11} color={color} />
+      <Text style={[styles.macroText, { color: "#8E8E93" }]}>{value}g</Text>
     </View>
   );
 }
@@ -89,47 +115,41 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 12,
     marginBottom: 10,
-    borderWidth: 0,
     gap: 12,
   },
   image: {
-    width: 60,
-    height: 60,
-    borderRadius: 10,
+    width: 64,
+    height: 64,
+    borderRadius: 12,
   },
   imagePlaceholder: {
-    width: 60,
-    height: 60,
-    borderRadius: 10,
+    width: 64,
+    height: 64,
+    borderRadius: 12,
     justifyContent: "center",
     alignItems: "center",
   },
   content: {
     flex: 1,
-    gap: 6,
+    gap: 4,
   },
-  header: {
+  topRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
   name: {
-    fontSize: 15,
+    fontSize: 14,
     fontFamily: "Inter_600SemiBold",
     flex: 1,
-    marginRight: 8,
+    marginRight: 6,
   },
   time: {
-    fontSize: 12,
+    fontSize: 11,
     fontFamily: "Inter_400Regular",
-  },
-  macroRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
   },
   calRow: {
     flexDirection: "row",
@@ -137,28 +157,33 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   calText: {
-    fontSize: 13,
+    fontSize: 12,
     fontFamily: "Inter_500Medium",
   },
-  macros: {
+  macroRow: {
     flexDirection: "row",
-    gap: 8,
+    alignItems: "center",
+    gap: 5,
   },
-  macroBadge: {
+  macroChip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
   },
-  macroDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
   macroText: {
-    fontSize: 12,
+    fontSize: 11,
     fontFamily: "Inter_400Regular",
   },
-  deleteBtn: {
-    padding: 4,
+  dot: {
+    fontSize: 10,
+  },
+  scoreContainer: {
+    alignItems: "flex-end",
+    justifyContent: "center",
+    minWidth: 32,
+  },
+  score: {
+    fontSize: 13,
+    fontFamily: "Inter_700Bold",
   },
 });
